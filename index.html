@@ -530,6 +530,23 @@ button:active:not(:disabled){transform:scale(.97)}
 .nuevaver.on{opacity:1;transform:none;pointer-events:auto}.nuevaver span{flex:1}
 .nuevaver button{border:0;background:none;color:#FFB3BB;font:inherit;font-weight:860;min-height:44px;padding:0 14px;border-radius:22px}
 @media (min-width:1024px){.nuevaver{bottom:28px}}
+
+/* ---------- Pantalla completa en PC (23 nov 2026): encabezado en una línea y contenido a todo el ancho. El celular no cambia. ---------- */
+@media (min-width:1024px){
+  .topbar{max-width:none;margin:0;padding:16px 28px 6px;align-items:center}
+  .topbar .tt h2,#tituloVista{font-size:28px;line-height:1.15;margin:0}
+  .topbar .estado{margin-left:auto}
+  .wrap{max-width:none;margin:0;padding:10px 28px 28px}
+  #vResumen,.wrap[id]{max-width:none}
+  .topbar .tt{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:12px;align-items:center}
+  .topbar .tt .volver-pc{grid-row:1/3;margin:0}
+  .topbar .tt small{grid-column:2}
+  .wrap>.sec:first-child{margin-top:4px}
+  #topR.top{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(240px,.55fr);grid-auto-flow:row dense}
+  #topR.top>.tc{grid-row:span 2}
+  #topR.top>.kp{grid-column:3}
+  .mid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+}
 </style></head><body>
 <div class="nuevaver" id="nuevaVer" role="status"><span>Hay una versión nueva de la app</span><button type="button" onclick="location.reload()">Actualizar</button></div>
 <header><div class="hrow"><img src="logo-crc.png" alt="Clínica Reina Catalina"><div class="hder"><button id="btnInst" class="hbtn oculto" aria-label="Instalar app" onclick="instalar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg></button><a class="portal" href="https://geol21.github.io/" aria-label="Abrir el portal de apps"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></svg></a></div></div><h1>Tanques criogénicos</h1><p id="sub">Clínica Reina Catalina · Barranquilla y Baranoa</p></header>
