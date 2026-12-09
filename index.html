@@ -547,6 +547,11 @@ button:active:not(:disabled){transform:scale(.97)}
   #topR.top>.kp{grid-column:3}
   .mid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 }
+
+#cntRc{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.card h2 small .cuenta{display:inline-flex;align-items:baseline;gap:4px;background:#E3F1EA;color:#22694B;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
+.card h2 small .cuenta b{font-size:15px;font-weight:800}
+.card h2 small .cuenta.falta{background:#FCEBD5;color:#8A5200}
 </style></head><body>
 <div class="nuevaver" id="nuevaVer" role="status"><span>Hay una versión nueva de la app</span><button type="button" onclick="location.reload()">Actualizar</button></div>
 <header><div class="hrow"><img src="logo-crc.png" alt="Clínica Reina Catalina"><div class="hder"><button id="btnInst" class="hbtn oculto" aria-label="Instalar app" onclick="instalar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg></button><a class="portal" href="https://geol21.github.io/" aria-label="Abrir el portal de apps"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></svg></a></div></div><h1>Tanques criogénicos</h1><p id="sub">Clínica Reina Catalina · Barranquilla y Baranoa</p></header>
@@ -1053,7 +1058,8 @@ function recargasDe(s){
 }
 function pintarRecargas(){
  const R=recargasDe(sede),falta=R.filter(r=>r.estado==='Falta remisión').length;
- $('cntRc').textContent=R.length+' en 60 días'+(falta?' · '+falta+' sin remisión':'');
+ // Contador un poco más visible: número en negrita dentro de una píldora verde suave
+ $('cntRc').innerHTML=R.length?`<span class="cuenta"><b>${R.length}</b> en 60 días</span>${falta?`<span class="cuenta falta"><b>${falta}</b> sin remisión</span>`:''}`:'0 en 60 días';
  if(!R.length){$('lstRc').innerHTML='<div class="vacio">No se han detectado recargas de '+esc(sede)+' en los últimos 60 días.</div>';return;}
  const est=r=>r.estado==='Falta remisión'?'<span class="tag Dudosa">Falta remisión</span>':r.estado==='Completa'?'<span class="tag Recarga">Completa</span>':'';
  // En la tabla de PC el estado va como etiqueta sólida para que se vea de lejos
