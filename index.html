@@ -552,6 +552,14 @@ button:active:not(:disabled){transform:scale(.97)}
 .card h2 small .cuenta{display:inline-flex;align-items:baseline;gap:4px;background:#E3F1EA;color:#22694B;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
 .card h2 small .cuenta b{font-size:15px;font-weight:800}
 .card h2 small .cuenta.falta{background:#FCEBD5;color:#8A5200}
+
+.filC{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px}
+.filC button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1.5px solid var(--borde);border-radius:999px;background:#fff;color:var(--txt);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.filC button i{width:10px;height:10px;border-radius:50%}
+.filC button.on{background:var(--vino);border-color:var(--vino);color:#fff}
+.filC button.on i{outline:2px solid #fff}
+#lstC .li.cr{border-left:5px solid var(--cs);padding-left:12px}
+.sdC{display:inline-block;margin-left:4px;padding:1px 9px;border-radius:999px;background:var(--cs);color:#fff;font-size:12.5px;font-weight:700;vertical-align:1px}
 </style></head><body>
 <div class="nuevaver" id="nuevaVer" role="status"><span>Hay una versión nueva de la app</span><button type="button" onclick="location.reload()">Actualizar</button></div>
 <header><div class="hrow"><img src="logo-crc.png" alt="Clínica Reina Catalina"><div class="hder"><button id="btnInst" class="hbtn oculto" aria-label="Instalar app" onclick="instalar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg></button><a class="portal" href="https://geol21.github.io/" aria-label="Abrir el portal de apps"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></svg></a></div></div><h1>Tanques criogénicos</h1><p id="sub">Clínica Reina Catalina · Barranquilla y Baranoa</p></header>
@@ -578,7 +586,7 @@ button:active:not(:disabled){transform:scale(.97)}
  <div class="mesb"><button id="mAnt" aria-label="Mes anterior" onclick="moverMes(-1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><b id="mesTx"></b><button id="mSig" aria-label="Mes siguiente" onclick="moverMes(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg></button></div>
  <div class="gastos" id="gastosC"></div>
  <div class="card"><h2>Comparación entre meses<small>últimos 6 meses</small></h2><div id="barrasC"></div></div>
- <div class="card"><h2>Costo de cada recarga<small id="cntC"></small></h2><div id="lstC"></div></div>
+ <div class="card"><h2>Costo de cada recarga<small id="cntC"></small></h2><div class="filC" id="filC" role="group" aria-label="Filtrar por sede"></div><div id="lstC"></div></div>
  <div class="card"><div class="pie-c" id="pieC"></div></div>
 </div>
 
@@ -1077,7 +1085,8 @@ const pesos=n=>n==null||isNaN(n)?'—':'$'+Math.round(n).toLocaleString('es-CO')
 const m3=n=>n==null||isNaN(n)?'—':Math.round(n).toLocaleString('es-CO')+' m³';
 const claveMes=ms=>{const p=partes(ms);return p.a*12+p.m-1;};
 const nombreMes=k=>MESES_L[k%12]+' '+Math.floor(k/12);
-let mesC=null;
+let mesC=null,sedeC='Todas';
+const colSede=s=>s==='Barranquilla'?'#8E4953':'#D4537E';
 const costoDe=r=>r.costoFact!=null?r.costoFact:r.costoEst;
 function precioAnio(a){const P=(D.costos&&D.costos.precios)||[];let x=null;P.forEach(p=>{if(p.anio<=a&&p.precio)x=Object.assign({},p,{precio:p.precio});});const e=P.find(p=>p.anio===a);return{precio:x?x.precio:null,pres:e?e.pres:{},propio:!!e};}
 function mesesConDatos(){const R=D.costos.recargas,h=claveMes(Date.now());let min=h;R.forEach(r=>{min=Math.min(min,claveMes(r.t));});return{min,max:h};}
@@ -1105,13 +1114,16 @@ function pintarCostos(){
  <div class="ejes">${ks.map(k=>`<span>${MESES[k%12]}<b>${mill(S.reduce((a,s)=>a+tot(k,s),0))}</b></span>`).join('')}</div>
  <div class="ley">${S.map(s=>`<span><i style="background:${cl(s)==='bq'?'#8E4953':'#D4537E'}"></i>${esc(s)}</span>`).join('')}<span style="margin-left:auto">Millones de pesos</span></div>`;
  // 3. Costo de cada recarga
- const L=delMes.slice().sort((a,b)=>b.t-a.t);$('cntC').textContent=L.length?L.length+' en '+MESES_L[mesC%12].toLowerCase():'';
+ // Filtro por sede y franja de color de cada sede (los mismos colores de la gráfica)
+ const op=['Todas',...D.sedes.map(s=>s.sede)];if(!op.includes(sedeC))sedeC='Todas';
+ $('filC').innerHTML=op.map(o=>`<button class="${o===sedeC?'on':''}" aria-pressed="${o===sedeC}" onclick="sedeC='${esc(o)}';pintarCostos()">${o==='Todas'?'':`<i style="background:${colSede(o)}"></i>`}${esc(o)}</button>`).join('');
+ const L=delMes.filter(r=>sedeC==='Todas'||r.sede===sedeC).sort((a,b)=>b.t-a.t);$('cntC').textContent=L.length?L.length+' en '+MESES_L[mesC%12].toLowerCase():'';
  $('lstC').innerHTML=L.length?L.map(r=>{
   let tg='';if(r.m3Fact!=null&&r.m3!=null){const d=r.m3Fact-r.m3,pc=r.m3?d/r.m3*100:0;
    tg=Math.abs(pc)>=10?`<span class="tag dif">Messer facturó ${Math.abs(Math.round(pc))} % ${d>0?'más':'menos'} (${d>0?'+':'−'}${Math.abs(Math.round(d)).toLocaleString('es-CO')} m³)</span>`:`<span class="tag fac">Factura ${esc(r.factura||'')} · ${d>0?'+':d<0?'−':''}${Math.abs(Math.round(d)).toLocaleString('es-CO')} m³</span>`;}
   else if(r.m3Fact!=null)tg=`<span class="tag fac">Factura ${esc(r.factura||'')}</span>`;else tg='<span class="tag est">Estimado · falta la factura</span>';
-  return `<div class="li cr"><div class="tx"><b>${diaLargo(r.t)} · ${esc(r.sede)}</b><small>${num(r.inicial)} → ${num(r.final)} pulg · tabla ${m3(r.m3)}${r.m3Fact!=null?' · facturado '+m3(r.m3Fact):''}</small><small>${r.remision?'Remisión '+esc(r.remision)+' · ':''}${tg}</small>${ADM.cred?`<button class="bfac" onclick="abrirFac('${esc(r.id)}')">${r.m3Fact!=null?'Cambiar factura':'Escribir factura'}</button>`:''}</div><div class="vl">${pesos(costoDe(r))}${r.costoFact==null&&r.costoEst!=null?'<small>estimado</small>':''}</div></div>`;}).join('')
-  :'<div class="vacio">No hubo recargas en '+nombreMes(mesC).toLowerCase()+'.</div>';
+  return `<div class="li cr" style="--cs:${colSede(r.sede)}"><div class="tx"><b>${diaLargo(r.t)} <span class="sdC">${esc(r.sede)}</span></b><small>${num(r.inicial)} → ${num(r.final)} pulg · tabla ${m3(r.m3)}${r.m3Fact!=null?' · facturado '+m3(r.m3Fact):''}</small><small>${r.remision?'Remisión '+esc(r.remision)+' · ':''}${tg}</small>${ADM.cred?`<button class="bfac" onclick="abrirFac('${esc(r.id)}')">${r.m3Fact!=null?'Cambiar factura':'Escribir factura'}</button>`:''}</div><div class="vl">${pesos(costoDe(r))}${r.costoFact==null&&r.costoEst!=null?'<small>estimado</small>':''}</div></div>`;}).join('')
+  :'<div class="vacio">No hubo recargas'+(sedeC==='Todas'?'':' de '+esc(sedeC))+' en '+nombreMes(mesC).toLowerCase()+'.</div>';
  // Precio y presupuesto
  $('pieC').innerHTML=`<span>Precio ${anio}: <b style="color:var(--txt)">${pa.precio?pesos(pa.precio)+' por m³':'sin precio'}</b> · sin IVA, con transporte${pa.precio&&!pa.propio?' (el del año anterior)':''}</span>${ADM.cred?`<button class="bfac" style="margin:0" onclick="abrirPre(${anio})">Editar precio y presupuesto</button>`:''}`;
 }
