@@ -792,20 +792,24 @@ function remisionesCard(){
 /* Ritmo con las dos últimas fotos de consumo: sin cruzar una recarga y separadas al menos 6 h
    (cada foto puede fallar ±1 pulg; más cerca, el error se dispara). Si la última foto es la recarga,
    se usan las dos de antes. Devuelve {ritmo (pulg/día), a, b} o null. */
-function ritmoDosFotos(pts){
+function ritmoDosFotos(pts,todos){
  let j=pts.length-1;if(j<1)return null;
  if(pts[j].mov==='Recarga')j--;
  let i=j-1;
  while(i>=0){if(pts[i+1].mov==='Recarga'||pts[i+1].nivel-pts[i].nivel>=3)return null;if(pts[j].t-pts[i].t>=6*36e5)break;i--;}
  if(i<0)return null;
  const a=pts[i],b=pts[j],r=(a.nivel-b.nivel)/((b.t-a.t)/864e5);
+ if(todos)return{ritmo:Math.max(0,r),a,b};
  return r>0.2?{ritmo:r,a,b}:null;
 }
+/* Recuadros de ritmo: salen siempre que haya datos, aunque el consumo sea 0 o el pronóstico quede lejos. */
 function ritmosHtml(r7,tR,r2,tR2){
- if(!r2||!tR2)return '';
+ if(r7==null&&!r2)return '';
  const fh=t=>fecha(t)+' '+hora(t);
- return `<div class="ritmos"><div class="rt r7"><small>- - Últimas 48 h</small><b>${r7!=null?'−'+num(r7)+' pulg/día':'—'}</b><small>${tR?'llega ~'+fecha(tR):'—'}</small></div>
- <div class="rt r2"><small>··· Últimas 2 fotos</small><b>−${num(r2.ritmo)} pulg/día</b><small>llega ~${fecha(tR2)}</small><small style="font-weight:500" title="${fh(r2.a.t)} → ${fh(r2.b.t)}">fotos del ${fecha(r2.a.t)} → ${fecha(r2.b.t)}</small></div></div>`;
+ const val=r=>r==null?'—':r<0.05?'Se mantuvo (0)':'−'+num(r)+' pulg/día';
+ const lleg=(r,t)=>t?'llega ~'+fecha(t):r==null?'—':'más de 45 días';
+ return `<div class="ritmos"><div class="rt r7"><small>- - Últimas 48 h</small><b>${val(r7)}</b><small>${lleg(r7,tR)}</small></div>
+ <div class="rt r2"><small>··· Últimas 2 fotos</small><b>${r2?val(r2.ritmo):'—'}</b><small>${r2?lleg(r2.ritmo,tR2):'—'}</small>${r2?`<small style="font-weight:500" title="${fh(r2.a.t)} → ${fh(r2.b.t)}">fotos del ${fecha(r2.a.t)} → ${fecha(r2.b.t)}</small>`:''}</div></div>`;
 }
 function graficaTanque(s,dias){
  const ahora=Date.now(),desde=ahora-dias*864e5;
@@ -814,14 +818,16 @@ function graficaTanque(s,dias){
  const cab=`<h2>${esc(s.sede)}<small>${s.nivel!=null?'hoy '+num(s.nivel)+' pulg · '+s.pct+' %':''}</small></h2>`;
  if(!pts.length)return `<div class="card gt">${cab}<div class="vacio">La gráfica aparece con la primera lectura.</div></div>`;
  const tR=s.dias!=null&&s.dias<=45?s.ultimaT+s.dias*864e5:null;
- const r2=s.nivel!=null&&s.nivel>s.aviso?ritmoDosFotos(pts):null;
- const d2=r2?(s.nivel-s.aviso)/r2.ritmo:null,tR2=d2!=null&&d2<=45?s.ultimaT+d2*864e5:null;
- const ritmo7=tR&&s.dias>0?(s.nivel-s.aviso)/s.dias:null;
+ const r2=s.nivel!=null&&s.nivel>s.aviso?ritmoDosFotos(pts,true):null;
+ const d2=r2&&r2.ritmo>0.2?(s.nivel-s.aviso)/r2.ritmo:null,tR2=d2!=null&&d2<=45?s.ultimaT+d2*864e5:null;
+ const ritmo7=tR&&s.dias>0?(s.nivel-s.aviso)/s.dias:(s.ritmoAlto&&s.reciente!=null?s.reciente:(s.prom48!=null?Math.max(0,s.prom48):null));
  let sub;
  if(s.nivel!=null&&s.nivel<=s.aviso)sub='<span style="color:var(--mal);font-weight:700">Ya está en el nivel de recarga ('+s.aviso+' pulg).</span>';
  else if(tR&&tR2&&fecha(tR)!==fecha(tR2)){const[p1,p2]=tR<tR2?[tR,tR2]:[tR2,tR],di=Math.min(s.dias,d2);
   sub=`Llega a ${s.aviso} pulg entre el <b style="color:${di<=2?'#8A5200':'var(--txt)'}">~${fecha(p1)}</b> y el <b style="color:var(--txt)">~${fecha(p2)}</b>`;}
  else if(tR)sub=`Llega a ${s.aviso} pulg el <b style="color:${s.dias<=2?'#8A5200':'var(--txt)'}">~${fecha(tR)}</b> (en ~${num(s.dias,0)} días)`;
+ else if(tR2)sub=`Llega a ${s.aviso} pulg el <b style="color:${d2<=2?'#8A5200':'var(--txt)'}">~${fecha(tR2)}</b> (según las 2 últimas fotos)`;
+ else if(s.nivel!=null&&(s.prom48!=null||r2))sub=`Consumo muy bajo: a este ritmo tarda más de 45 días en llegar a ${s.aviso} pulg.`;
  else sub=pts.length<2?'El pronóstico aparece con la segunda lectura.':'El pronóstico aparece con unas 12 h de lecturas.';
  const chico=innerWidth<700,W=chico?360:600,H=chico?210:230,pl=36,pr=12,pt=12,pb=26,iw=W-pl-pr,ih=H-pt-pb;
  const t0=Math.max(desde,Math.min(pts[0].t-864e5,ahora-3*864e5)),fin=Math.max(ahora,tR||0,tR2||0),t1=fin+(fin-t0)*0.04;
