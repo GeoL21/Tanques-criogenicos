@@ -560,10 +560,33 @@ button:active:not(:disabled){transform:scale(.97)}
 .filC button.on i{outline:2px solid #fff}
 #lstC .li.cr{border-left:5px solid var(--cs);padding-left:12px}
 .sdC{display:inline-block;margin-left:4px;padding:1px 9px;border-radius:999px;background:var(--cs);color:#fff;font-size:12.5px;font-weight:700;vertical-align:1px}
+
+/* ---------- Orientación de pantalla (13 dic 2026): selector Auto / Vertical / Horizontal. Se guarda en cada equipo. ---------- */
+.orient{display:none;align-items:center;gap:2px;background:var(--tarjeta);border-radius:18px;padding:3px;flex:none}
+.orient button{border:0;background:none;color:var(--sec);height:30px;min-width:34px;padding:0 10px;border-radius:15px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background 250ms var(--m3),color 250ms var(--m3)}
+.orient button svg{width:18px;height:18px}
+.orient button.on{background:var(--vino);color:#fff}
+.orient button:not(.on):hover{background:var(--tarjeta2)}
+@media (min-width:700px){.orient{display:inline-flex}}
+@media (min-width:1024px) and (max-width:1279px){.orient button[data-o="auto"]{font-size:0;gap:0;padding:0 8px}.topbar .estado #btnAct{font-size:0;gap:0;padding:0 9px}}
+@media (min-width:1024px){
+ body.vert{padding-left:92px}
+ body.vert nav{width:92px;padding:14px 8px;align-items:stretch}
+ body.vert nav .brand{justify-content:center;padding:2px 0 14px}
+ body.vert nav .brand b,body.vert nav .pie{display:none}
+ body.vert nav button{flex-direction:column;justify-content:center;gap:4px;font-size:12px;padding:10px 2px;text-align:center}
+ body.vert .topbar{padding:14px 20px 4px;flex-wrap:wrap;row-gap:8px}
+ body.vert .wrap{padding:8px 20px 24px}
+ body.vert #topR.top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row}
+ body.vert #topR.top>.tc{grid-row:auto}
+ body.vert #topR.top>.kp{grid-column:auto}
+ body.vert .mid{grid-template-columns:minmax(0,1fr)}
+ body.vert .tk{width:96px;height:170px}
+}
 </style></head><body>
 <div class="nuevaver" id="nuevaVer" role="status"><span>Hay una versión nueva de la app</span><button type="button" onclick="location.reload()">Actualizar</button></div>
 <header><div class="hrow"><img src="logo-crc.png" alt="Clínica Reina Catalina"><div class="hder"><button id="btnInst" class="hbtn oculto" aria-label="Instalar app" onclick="instalar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg></button><a class="portal" href="https://geol21.github.io/" aria-label="Abrir el portal de apps"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></svg></a></div></div><h1>Tanques criogénicos</h1><p id="sub">Clínica Reina Catalina · Barranquilla y Baranoa</p></header>
-<div class="topbar"><div class="tt"><a class="volver-pc" href="https://geol21.github.io/" aria-label="Abrir el portal de apps"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></svg></a><h2 id="tituloVista">Resumen</h2><small>Barranquilla y Baranoa</small></div><div class="estado carga" id="est" role="status"><span id="estTxt">Cargando…</span><span class="dcha"><span class="hora" aria-label="Hora de Colombia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="reloj"></span></span><button id="btnAct" onclick="cargar()" aria-label="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>Actualizar</button></span></div></div>
+<div class="topbar"><div class="tt"><a class="volver-pc" href="https://geol21.github.io/" aria-label="Abrir el portal de apps"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></svg></a><h2 id="tituloVista">Resumen</h2><small>Barranquilla y Baranoa</small></div><div class="estado carga" id="est" role="status"><span id="estTxt">Cargando…</span><span class="dcha"><span class="hora" aria-label="Hora de Colombia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="reloj"></span></span><button id="btnAct" onclick="cargar()" aria-label="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>Actualizar</button></span></div><div class="orient" id="orient" role="group" aria-label="Orientación de la pantalla"><button data-o="auto" title="Automático: según la pantalla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21l15 -15l-3 -3l-15 15l3 3"/><path d="M15 6l3 3"/><path d="M9 3a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2"/></svg>Auto</button><button data-o="v" title="Pantalla vertical" aria-label="Vertical"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14z"/><path d="M11 4h2"/></svg></button><button data-o="h" title="Pantalla horizontal" aria-label="Horizontal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10z"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/></svg></button></div></div>
 
 <div style="padding:0 12px"><div id="inst" class="inst oculto" role="region" aria-label="Instalar la app"><div class="f"><img src="icon-192.png" alt=""><div class="tx"><b>Instala el tablero</b><small>Ábrelo desde la pantalla de inicio, sin la barra del navegador.</small></div><button class="x" aria-label="Ahora no" onclick="cerrarInst()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button></div><button id="instGo" class="go" onclick="instalar()">Instalar</button><p id="instPasos" class="oculto">En Safari toca <b style="display:inline;font-size:inherit;color:inherit">Compartir</b> (el cuadro con la flecha hacia arriba) y luego <b style="display:inline;font-size:inherit;color:inherit">Agregar a inicio</b>.</p></div>
 </div>
@@ -1205,6 +1228,18 @@ tituloVentana();
  else cargar();
  if(DEMO)$('sub').textContent='Demostración con datos de ejemplo';
 })();
+
+
+/* ---------- Orientación de pantalla ---------- */
+function aplicarOrient(){
+ const m=ls.get('orient','auto');
+ const vert=m==='v'||(m==='auto'&&innerHeight>innerWidth&&innerWidth>=700);
+ document.body.classList.toggle('vert',vert);
+ document.querySelectorAll('#orient button').forEach(b=>{const on=b.dataset.o===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+}
+document.querySelectorAll('#orient button').forEach(b=>b.addEventListener('click',()=>{ls.set('orient',b.dataset.o);aplicarOrient();}));
+addEventListener('resize',aplicarOrient);
+aplicarOrient();
 
 /* ---------- Instalar la app ---------- */
 let pedidoInst=null;
