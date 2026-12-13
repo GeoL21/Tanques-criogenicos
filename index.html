@@ -567,7 +567,8 @@ button:active:not(:disabled){transform:scale(.97)}
 .orient button svg{width:18px;height:18px}
 .orient button.on{background:var(--vino);color:#fff}
 .orient button:not(.on):hover{background:var(--tarjeta2)}
-@media (min-width:700px){.orient{display:inline-flex}}
+@media (min-width:700px),(pointer:fine){.orient{display:inline-flex}}
+@media (max-width:699px) and (pointer:fine){.topbar{flex-wrap:wrap;row-gap:8px}.topbar .orient{margin-left:auto}}
 @media (min-width:1024px) and (max-width:1279px){.orient button[data-o="auto"]{font-size:0;gap:0;padding:0 8px}.topbar .estado #btnAct{font-size:0;gap:0;padding:0 9px}}
 @media (min-width:1024px){
  body.vert{padding-left:92px}
