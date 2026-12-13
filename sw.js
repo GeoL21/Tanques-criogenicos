@@ -1,6 +1,6 @@
 // Service worker: deja abrir el tablero sin internet con lo último descargado.
 // Si cambias los archivos de la lista, sube el número de versión (v1 -> v2).
-const VERSION = 'tanques-v40';
+const VERSION = 'tanques-v41';
 const ARCHIVOS = ['./', './index.html', './config.js', './manifest.webmanifest', './logo.jpg', './logo-crc.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
@@ -29,6 +29,16 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
+  // Imágenes propias (logo, íconos): primero la copia guardada, así no salen rotas con poca señal.
+  if (url.origin === self.location.origin && req.destination === 'image') {
+    e.respondWith((async () => {
+      const g = await caches.match(req, { ignoreSearch: true });
+      const red = fetch(req).then(r => { if (r && r.ok) { const copia = r.clone(); caches.open(VERSION).then(c => c.put(req, copia)); } return r; });
+      if (g) { red.catch(() => {}); return g; }
+      return red.catch(() => Response.error());
+    })());
+    return;
+  }
   if (url.origin === self.location.origin) {
     e.respondWith((async () => {
       const c = await caches.open(VERSION);
@@ -37,7 +47,7 @@ self.addEventListener('fetch', e => {
         if (r && r.ok) c.put(req, r.clone());
         return r;
       } catch (err) {
-        const g = await c.match(req, { ignoreSearch: true });
+        const g = (await c.match(req, { ignoreSearch: true })) || (await caches.match(req, { ignoreSearch: true }));
         if (g) return g;
         if (req.mode === 'navigate') return (await c.match('./index.html')) || Response.error();
         return Response.error();
