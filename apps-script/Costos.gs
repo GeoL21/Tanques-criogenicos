@@ -180,18 +180,43 @@ function consumoM3(sede, nivelAntes, nivelAhora) {
 }
 
 /**
+ * Nivel antes de llenar de cada recarga, por ID de la lectura de la recarga: {lecturaId: pulgadas}.
+ * (Foto, estimado, /antes del técnico o remisión, según "Origen del nivel inicial".)
+ */
+function inicialesDeRecargas() {
+  const m = {};
+  leerRecargas().forEach(function(r) {
+    if (r.inicial === '' || r.inicial === null || isNaN(r.inicial)) return;
+    if (r.lectura && r.lectura !== DESDE_REMISION) m[r.lectura] = Number(r.inicial);
+    else if (r.lectura === DESDE_REMISION && r.remision) m['T-REM-' + r.remision] = Number(r.inicial);
+  });
+  return m;
+}
+
+/**
+ * m³ consumidos entre dos lecturas válidas. Si la actual es una recarga y se sabe el nivel antes de llenar,
+ * cuenta lo que se gastó desde la lectura anterior hasta que llegó Messer (antes contaba 0).
+ */
+function consumoEntre(sede, anterior, actual, iniciales) {
+  if (actual.nivel > anterior.nivel && iniciales && actual.id && iniciales[actual.id] !== undefined) {
+    return consumoM3(sede, anterior.nivel, Math.min(anterior.nivel, iniciales[actual.id]));
+  }
+  return consumoM3(sede, anterior.nivel, actual.nivel);
+}
+
+/**
  * m³ y costo de hoy y del mes en curso (hora de Colombia) para una sede.
  * serie: lecturas válidas de la sede en orden de fecha [{t, nivel}].
  * Cada consumo cuenta en el día de la lectura que lo cierra.
  */
-function consumoPeriodos(sede, serie, precios) {
+function consumoPeriodos(sede, serie, precios, iniciales) {
   const tz = Session.getScriptTimeZone(), ahora = new Date();
   const hoy = Utilities.formatDate(ahora, tz, 'yyyy-MM-dd'), mes = hoy.slice(0, 7);
   const out = { hoy: { m3: 0, costo: 0 }, mes: { m3: 0, costo: 0 } };
   for (let i = 1; i < serie.length; i++) {
     const dia = Utilities.formatDate(new Date(serie[i].t), tz, 'yyyy-MM-dd');
     if (dia.slice(0, 7) !== mes) continue;
-    const m3 = consumoM3(sede, serie[i - 1].nivel, serie[i].nivel);
+    const m3 = consumoEntre(sede, serie[i - 1], serie[i], iniciales);
     if (!m3) continue;
     const precio = precioDe(precios, serie[i].t) || 0;
     out.mes.m3 += m3; out.mes.costo += m3 * precio;

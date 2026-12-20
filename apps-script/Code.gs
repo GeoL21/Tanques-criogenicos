@@ -45,10 +45,17 @@ const ENC_REC = ['ID', 'Fecha y hora', 'Sede', 'Inicial (pulg)', 'Final (pulg)',
 const COLS_REC_NUEVAS = { 'Fecha de la remisión': 'DATE', 'Presión inicial (bar)': 'DOUBLE', 'Presión final (bar)': 'DOUBLE', 'Foto de la remisión': 'FILES_CHIP',
   // Costos (ver Costos.gs)
   'm³ por tabla': 'DOUBLE', 'Precio por m³': 'CURRENCY', 'Costo estimado': 'CURRENCY',
-  'N.º factura': 'TEXT', 'm³ facturados': 'DOUBLE', 'Costo facturado': 'CURRENCY' };
+  'N.º factura': 'TEXT', 'm³ facturados': 'DOUBLE', 'Costo facturado': 'CURRENCY',
+  // De dónde salió el nivel antes de llenar: Foto, Estimado, Técnico (/antes) o Remisión
+  'Origen del nivel inicial': 'TEXT' };
 /** Columnas de consumo en m³ que se agregan al final de la tabla Lecturas (ver costos.js). */
 const COLS_LEC_NUEVAS = { 'm³ consumidos': 'DOUBLE', 'Costo del consumo': 'CURRENCY' };
-const VERSION_COLUMNAS = '3';
+const VERSION_COLUMNAS = '4';
+/** Si la última foto antes de una recarga tiene más de estas horas, el nivel inicial se estima con el consumo. */
+const HORAS_FOTO_ANTES = 2;
+/** Avisos de foto en el tema de cada tanque (7:00 a. m. y 1:00 p. m.), solo si falta la foto de ese turno. */
+const HORAS_AVISO_FOTO = [7, 13];
+const VERSION_AVISOS = '1';
 const ESTADOS_RECARGA = ['Falta remisión', 'Completa'];
 const DESDE_REMISION = 'Desde remisión'; // va en "ID de la lectura" cuando la recarga se creó solo con la remisión
 const PEDIR_REMISION = '📝 <b>Responde a este mensaje con el número de remisión de Messer.</b>';
@@ -150,6 +157,7 @@ function configurar() {
     if (t.getHandlerFunction() === 'recordarRemisiones') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('recordarRemisiones').timeBased().atHour(HORA_RECORDATORIO).everyDays(1).inTimezone('America/Bogota').create();
+  instalarAvisos();
   if (props.getProperty('TELEGRAM_TOKEN')) botId();
 
   const msg = faltan.length
@@ -354,7 +362,7 @@ function esValida(l) {
 function validasDe(lecturas, sede, antesDe) {
   return lecturas.filter(function(l) {
     return normalizar(l.sede) === normalizar(sede) && esValida(l) && (antesDe === undefined || l.t < antesDe);
-  }).map(function(l) { return { t: l.t, nivel: l.nivel }; });
+  }).map(function(l) { return { t: l.t, nivel: l.nivel, id: l.id }; });
 }
 
 /** Recargas a partir de la serie de lecturas válidas (no depende de la columna Movimiento). */
@@ -425,6 +433,7 @@ function procesarTelegram() {
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('LISTAS_V') !== VERSION_LISTAS) actualizarListas();
     if (props.getProperty('COLUMNAS_V') !== VERSION_COLUMNAS) agregarColumnasRecargas();
+    if (props.getProperty('AVISOS_V') !== VERSION_AVISOS) try { instalarAvisos(); } catch (e) { Logger.log('Avisos: ' + e.message); }
 
     // 1) Mensajes nuevos (tienen prioridad)
     const offset = Number(props.getProperty('OFFSET') || 0);
@@ -485,7 +494,7 @@ function manejarMensaje(msg) {
   let sede = sedeDeTema(sedes, tema, msg);
 
   // Comandos
-  const cmd = texto.match(/^\/(sede|estado|corregir)(@\w+)?\s*(.*)$/i);
+  const cmd = texto.match(/^\/(sede|estado|corregir|antes)(@\w+)?\s*(.*)$/i);
   if (cmd && cmd[1].toLowerCase() === 'sede') {
     const s = sedes.filter(function(x) { return normalizar(x.nombre) === normalizar(cmd[3]); })[0];
     if (!s || !tema) return responderEnTema(msg, 'Escribe /sede Barranquilla o /sede Baranoa dentro del tema de esa sede.');
@@ -493,6 +502,7 @@ function manejarMensaje(msg) {
     return responderEnTema(msg, 'Listo: este tema queda para el tanque de <b>' + s.nombre + '</b>.');
   }
   if (cmd && cmd[1].toLowerCase() === 'corregir') return manejarCorregir(msg, sede, cmd[3]);
+  if (cmd && cmd[1].toLowerCase() === 'antes') return manejarAntes(msg, sede, cmd[3]);
   if (cmd && cmd[1].toLowerCase() === 'estado') {
     const lista = sede ? [sede] : sedes;
     return responderEnTema(msg, lista.map(function(s) { return textoEstado(s); }).join('\n\n'));
@@ -621,7 +631,7 @@ function manejarMensaje(msg) {
     guardarReporte(envO, idLectura);
   } else {
     const esRecarga = val.valida && a.movimiento === 'Recarga';
-    const env = responderEnTema(msg, aviso + reporte(sede, a, tMs, partesFecha, val.valida ? null : val.motivo, aprox, revisarConsumo || revisarDe(ia, val)) + (esRecarga ? '\n\n' + (function() { const rm = recargaDesdeRemision(sede.nombre, tMs); return rm ? confirmaRemision(rm) : PEDIR_REMISION; })() : ''));
+    const env = responderEnTema(msg, aviso + reporte(sede, a, tMs, partesFecha, val.valida ? null : val.motivo, aprox, revisarConsumo || revisarDe(ia, val)) + (esRecarga ? '\n\n' + extraRecarga(sede, tMs, a) : ''));
     guardarReporte(env, idLectura);
     if (esRecarga) registrarRecarga(sede, a, tMs, idLectura, archivo.getUrl(), env && env.ok ? env.result.message_id : '', repetida ? repetida.id : '');
   }
@@ -706,7 +716,7 @@ function reintentarPendientes() {
     if (ids.length === 2 && sede.tema) {
       const esRecarga = esRecargaR;
       const env = responderEnTema({ chat: { id: ids[0] }, message_id: Number(ids[1]), is_topic_message: true, message_thread_id: Number(sede.tema) },
-        avisoR + reporte(sede, a, l.t, partesFecha, val.valida ? null : val.motivo, aprox, revisarConsumo || revisarDe(ia, val)) + (esRecarga ? '\n\n' + (function() { const rm = recargaDesdeRemision(sede.nombre, l.t); return rm ? confirmaRemision(rm) : PEDIR_REMISION; })() : ''));
+        avisoR + reporte(sede, a, l.t, partesFecha, val.valida ? null : val.motivo, aprox, revisarConsumo || revisarDe(ia, val)) + (esRecarga ? '\n\n' + extraRecarga(sede, l.t, a) : ''));
       guardarReporte(env, l.id);
       if (esRecarga) registrarRecarga(sede, a, l.t, l.id, 'https://drive.google.com/file/d/' + l.fotoId + '/view', env && env.ok ? env.result.message_id : '', repetidaR ? repetidaR.id : '');
     }
@@ -780,12 +790,12 @@ function manejarCorregir(msg, sedeTema, argumento) {
     SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_REC).deleteRow(recPrevia.fila);
   } else if (esRecarga && recPrevia) {
     ponerEnRecarga(recPrevia.fila, 'Final (pulg)', a.nivel);
-    ponerEnRecarga(recPrevia.fila, 'Pulgadas recargadas', a.cambio);
+    ponerEnRecarga(recPrevia.fila, 'Pulgadas recargadas', cambioDesdeInicial(recPrevia, a));
   }
   const pedir = esRecarga && (!recPrevia || recPrevia.estado === 'Falta remisión');
   const env = responderEnTema(msg, '✏️ <b>Lectura corregida</b> por ' + escaparHtml(quien) + ': <b>' + antes + ' → ' + num(nivel) + ' pulg</b>' +
     (porUltima ? '\n<i>Era la última foto de este tema (' + fechaCorta(partesFecha(l.t)) + ').</i>' : '') + '\n\n' +
-    reporte(sede, a, l.t, partesFecha, null, null) + (pedir ? '\n\n' + PEDIR_REMISION : ''));
+    reporte(sede, a, l.t, partesFecha, null, null) + (pedir ? '\n\n' + (recPrevia ? '' : textoInicial(inicialDeRecarga(sede, l.t, a))) + PEDIR_REMISION : ''));
   guardarReporte(env, l.id);
   if (esRecarga && !recPrevia) {
     registrarRecarga(sede, a, l.t, l.id, l.fotoId ? 'https://drive.google.com/file/d/' + l.fotoId + '/view' : '', env && env.ok ? env.result.message_id : '');
@@ -976,18 +986,20 @@ function registrarRecarga(sede, a, tMs, idLectura, fotoUrl, idMensajeBot, idReem
   const previa = idReemplazada ? todas.filter(function(r) { return r.lectura === idReemplazada; })[0] : null;
   if (previa) {
     ponerEnRecarga(previa.fila, 'Final (pulg)', a.nivel);
-    ponerEnRecarga(previa.fila, 'Pulgadas recargadas', a.cambio);
+    ponerEnRecarga(previa.fila, 'Pulgadas recargadas', cambioDesdeInicial(previa, a));
     ponerEnRecarga(previa.fila, 'ID de la lectura', idLectura);
     agregarIdBot(previa, idMensajeBot);
     return;
   }
+  const ini = inicialDeRecarga(sede, tMs, a);
   agregarFilaEn(HOJA_REC, 'Recargas', {
     'ID': 'R-' + idLectura.replace(/^T-/, ''),
     'Fecha y hora': new Date(tMs),
     'Sede': sede.nombre,
-    'Inicial (pulg)': a.anterior ? a.anterior.nivel : '',
+    'Inicial (pulg)': ini.nivel === null ? '' : ini.nivel,
     'Final (pulg)': a.nivel,
-    'Pulgadas recargadas': a.cambio,
+    'Pulgadas recargadas': ini.nivel === null ? a.cambio : Math.round((a.nivel - ini.nivel) * 10) / 10,
+    'Origen del nivel inicial': ini.origen,
     'N.º remisión': '',
     'Estado': 'Falta remisión',
     'Registró': '',
@@ -1022,7 +1034,8 @@ function manejarRespuestaRemision(msg) {
   }
   const aNum = function(x) { return x ? Number(x[1].replace(',', '.')) : null; };
   let ini = aNum(nAntes), fin = aNum(nDesp);
-  if (ini !== null) ponerEnRecarga(rec.fila, 'Inicial (pulg)', ini); else ini = rec.inicial === '' ? null : Number(rec.inicial);
+  if (ini !== null) { ponerEnRecarga(rec.fila, 'Inicial (pulg)', ini); ponerEnRecarga(rec.fila, 'Origen del nivel inicial', 'Técnico'); }
+  else ini = rec.inicial === '' ? null : Number(rec.inicial);
   if (fin !== null) ponerEnRecarga(rec.fila, 'Final (pulg)', fin); else fin = rec.final === '' ? null : Number(rec.final);
   const ajusteNivel = (nAntes || nDesp) && ini !== null && fin !== null;
   if (ajusteNivel) ponerEnRecarga(rec.fila, 'Pulgadas recargadas', Math.round((fin - ini) * 10) / 10);
@@ -1141,6 +1154,7 @@ function usarNivelesDeRemision(sedeNombre, dia, numero, inicial, final) {
   ponerEnRecarga(rec.fila, 'N.º remisión', numero);
   ponerEnRecarga(rec.fila, 'Estado', 'Completa');
   ponerEnRecarga(rec.fila, 'Inicial (pulg)', inicial);
+  ponerEnRecarga(rec.fila, 'Origen del nivel inicial', 'Remisión');
   ponerEnRecarga(rec.fila, 'Final (pulg)', final);
   ponerEnRecarga(rec.fila, 'Pulgadas recargadas', Math.round((final - inicial) * 10) / 10);
   // La foto de la recarga (la de Kevin) es real: se deja con lo que marcó el manómetro.
@@ -1239,6 +1253,7 @@ function manejarFotoRemision(msg, sede, blob, archivo, tMs, recFija, enCola) {
         'Fecha y hora': new Date(tMs),
         'Sede': sede.nombre,
         'Inicial (pulg)': d.antes,
+        'Origen del nivel inicial': 'Remisión',
         'Final (pulg)': d.despues,
         'Pulgadas recargadas': Math.round((d.despues - d.antes) * 10) / 10,
         'N.º remisión': '',
@@ -1298,6 +1313,7 @@ function manejarFotoRemision(msg, sede, blob, archivo, tMs, recFija, enCola) {
   if (d.antes !== null && finalMan !== null && d.antes < finalMan) {
     ini = d.antes;
     ponerEnRecarga(rec.fila, 'Inicial (pulg)', ini);
+    ponerEnRecarga(rec.fila, 'Origen del nivel inicial', 'Remisión');
     if (iniFoto !== null && iniFoto - ini >= 0.5) {
       // Lo normal: el camión llega horas después de la última foto y el tanque siguió gastando
       const previa = ultimaLecturaAntes(sede, rec.t);
@@ -1377,18 +1393,7 @@ function recordarRemisiones() {
   const grupo = PropertiesService.getScriptProperties().getProperty('GRUPO_ID');
   if (!grupo) return;
   const sedes = leerSedes();
-  // Tanques sin foto en más de 24 horas
-  const lecturas = leerLecturas();
-  sedes.forEach(function(sede) {
-    if (!sede.tema) return;
-    const ult = lecturas.filter(function(l) { return normalizar(l.sede) === normalizar(sede.nombre); }).pop();
-    if (!ult || Date.now() - ult.t < 24 * 3600000) return;
-    telegram('sendMessage', {
-      chat_id: grupo, message_thread_id: Number(sede.tema), parse_mode: 'HTML',
-      text: '📷 <b>Falta la foto del tanque ' + sede.nombre + '.</b> La última llegó el ' + fechaCorta(partesFecha(ult.t)) +
-        '. Sube una foto del manómetro de nivel en este tema.'
-    });
-  });
+  // (La falta de foto la avisa avisarFotos, a las 7:00 a. m. y a la 1:00 p. m.)
   leerRecargas().filter(function(r) { return r.estado === 'Falta remisión'; }).forEach(function(r) {
     const sede = sedes.filter(function(x) { return normalizar(x.nombre) === normalizar(r.sede); })[0];
     if (!sede || !sede.tema) return;
@@ -1400,6 +1405,132 @@ function recordarRemisiones() {
     });
     if (env && env.ok) agregarIdBot(r, env.result.message_id);
   });
+}
+
+/**
+ * Avisos de las 7:00 a. m. y la 1:00 p. m. en el tema de cada tanque, solo si en ese turno aún no llegó la foto
+ * (mañana: desde la medianoche; tarde: desde el mediodía). Si el tanque está cerca del nivel de recarga,
+ * pide además la foto antes de que Messer llene (las remisiones ya no traen los niveles).
+ */
+function avisarFotos() {
+  const grupo = PropertiesService.getScriptProperties().getProperty('GRUPO_ID');
+  if (!grupo) return;
+  const tz = Session.getScriptTimeZone(), ahora = new Date();
+  const manana = Number(Utilities.formatDate(ahora, tz, 'H')) < 12;
+  const inicio = new Date(Utilities.formatDate(ahora, tz, 'yyyy-MM-dd') + 'T' + (manana ? '00' : '12') + ':00:00-05:00').getTime();
+  const lecturas = leerLecturas();
+  leerSedes().forEach(function(sede) {
+    if (!sede.tema) return;
+    const hay = lecturas.some(function(l) { return normalizar(l.sede) === normalizar(sede.nombre) && l.t >= inicio && l.estado !== 'Descartada'; });
+    if (hay) return;
+    const r = resumenSede(sede, lecturas);
+    const L = ['📷 <b>' + (manana ? 'Buenos días' : 'Buenas tardes') + '. Falta la foto del tanque ' + sede.nombre + ' de esta ' + (manana ? 'mañana' : 'tarde') + '.</b>',
+      'Sube una foto del manómetro de nivel en este tema.'];
+    if (r.nivel !== null && ['Recarga pronto', 'Recarga urgente', 'Necesita recarga'].indexOf(r.estado) >= 0) {
+      L.push('⚠️ Va en ~' + num(r.nivel) + ' pulg y recarga a ' + sede.aviso + ': Messer puede llegar pronto. ' +
+        '<b>Antes de que recargue, suban la foto del manómetro.</b>');
+    }
+    telegram('sendMessage', { chat_id: grupo, message_thread_id: Number(sede.tema), parse_mode: 'HTML', text: L.join('\n') });
+  });
+}
+
+/** Crea los disparadores de avisarFotos (7:00 a. m. y 1:00 p. m.). Se instala sola en la próxima revisión; se puede repetir. */
+function instalarAvisos() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'avisarFotos') ScriptApp.deleteTrigger(t);
+  });
+  HORAS_AVISO_FOTO.forEach(function(h) {
+    ScriptApp.newTrigger('avisarFotos').timeBased().atHour(h).nearMinute(0).everyDays(1).inTimezone('America/Bogota').create();
+  });
+  PropertiesService.getScriptProperties().setProperty('AVISOS_V', VERSION_AVISOS);
+  Logger.log('Avisos de foto instalados: ' + HORAS_AVISO_FOTO.map(function(h) { return h + ':00'; }).join(' y ') + '.');
+}
+
+/**
+ * Nivel antes de llenar de una recarga detectada por foto.
+ * Si la última foto es de hace 2 h o menos, se usa esa; si no, se estima con el consumo (el camión llegó después).
+ */
+function inicialDeRecarga(sede, tMs, a) {
+  if (!a.anterior) return { nivel: null, origen: '' };
+  const horas = (tMs - a.anterior.t) / 3600000;
+  const foto = { nivel: a.anterior.nivel, origen: 'Foto', horas: horas };
+  if (horas <= HORAS_FOTO_ANTES) return foto;
+  const esp = esperadoEn(validasDe(leerLecturas(), sede.nombre, tMs), tMs);
+  if (!esp) return foto;
+  const est = Math.round(Math.max(0, Math.min(a.anterior.nivel, esp.nivel)) * 10) / 10;
+  if (est >= a.anterior.nivel || est >= a.nivel) return foto;
+  return { nivel: est, origen: 'Estimado', horas: horas, foto: a.anterior.nivel, final: a.nivel };
+}
+
+/** Aviso en el reporte de la recarga cuando el nivel inicial es estimado. */
+function textoInicial(ini) {
+  if (!ini || ini.origen !== 'Estimado') return '';
+  const lapso = ini.horas < 36 ? '~' + num(ini.horas, 0) + ' h' : '~' + num(ini.horas / 24) + ' días';
+  return 'ℹ️ <b>No hubo foto antes de que llenaran</b> (la última, de hace ' + lapso + ', marcaba ' + num(ini.foto) + '). ' +
+    'Estimo que Messer lo encontró en <b>~' + num(ini.nivel) + ' pulg</b>: recarga de <b>' + signoTxt(ini.final - ini.nivel) + ' pulg</b>.\n' +
+    'Si alguien vio el manómetro cuando llegó Messer, responde a este mensaje con <code>/antes</code> y el número (por ejemplo <code>/antes ' + num(Math.round(ini.nivel), 0) + '</code>).\n\n';
+}
+
+/** Lo que va después del reporte de una recarga: confirmación de la remisión, o el nivel inicial y el pedido de la remisión. */
+function extraRecarga(sede, tMs, a) {
+  const rm = recargaDesdeRemision(sede.nombre, tMs);
+  return rm ? confirmaRemision(rm) : textoInicial(inicialDeRecarga(sede, tMs, a)) + PEDIR_REMISION;
+}
+
+/** Pulgadas recargadas desde el nivel inicial guardado en la fila (si no hay, el cambio de la foto). */
+function cambioDesdeInicial(rec, a) {
+  const ini = rec.inicial === '' || rec.inicial === null || isNaN(rec.inicial) ? null : Number(rec.inicial);
+  return ini === null || ini >= a.nivel ? a.cambio : Math.round((a.nivel - ini) * 10) / 10;
+}
+
+/**
+ * /antes 34 — un técnico dice en qué nivel estaba el tanque cuando llegó Messer, antes de llenar.
+ * Respondiendo al reporte de la recarga (o a su foto); sin responder, dentro del tema: la última recarga de ese tanque (3 días).
+ */
+function manejarAntes(msg, sedeTema, argumento) {
+  if (!esTecnico(msg.from)) return responderEnTema(msg, 'Solo los técnicos que suben las fotos del tanque pueden ajustar una recarga.');
+  const recargas = leerRecargas();
+  let rec = null;
+  const r = msg.reply_to_message;
+  if (r) {
+    rec = recargaDeMensaje(r.message_id);
+    if (!rec) {
+      const idL = JSON.parse(PropertiesService.getScriptProperties().getProperty('REPORTES') || '{}')[String(r.message_id)];
+      const idFoto = msg.chat.id + ':' + r.message_id;
+      const l = leerLecturas().filter(function(x) { return (idL && x.id === idL) || x.msgId === idFoto; })[0];
+      if (l) rec = recargas.filter(function(x) { return x.lectura === l.id; })[0] || null;
+    }
+  }
+  if (!rec && sedeTema) {
+    rec = recargas.filter(function(x) { return normalizar(x.sede) === normalizar(sedeTema.nombre) && Date.now() - x.t <= 72 * 3600000; })
+      .sort(function(a, b) { return b.t - a.t; })[0] || null;
+  }
+  if (!rec) return responderEnTema(msg, 'No encontré la recarga. Responde con <b>/antes</b> al reporte de la recarga, por ejemplo <b>/antes 34</b>.');
+  const sede = leerSedes().filter(function(x) { return normalizar(x.nombre) === normalizar(rec.sede); })[0];
+  if (!sede) return;
+  const m = String(argumento || '').match(/\d+(?:[.,]\d+)?/);
+  if (!m) return responderEnTema(msg, 'Escribe el nivel que marcaba el manómetro cuando llegó Messer, por ejemplo <b>/antes 34</b>.');
+  const v = Number(m[0].replace(',', '.'));
+  const fin = rec.final === '' || rec.final === null ? null : Number(rec.final);
+  if (v < 0 || v > sede.capacidad) return responderEnTema(msg, num(v) + ' no es posible: el tanque de ' + sede.nombre + ' llega a ' + sede.capacidad + ' pulg.');
+  if (fin !== null && v >= fin) return responderEnTema(msg, num(v) + ' no puede ser: después de llenar quedó en ' + num(fin) + ' pulg.');
+  const previa = ultimaLecturaAntes(sede, rec.t);
+  if (previa && v > Number(previa.nivel) + 3) {
+    return responderEnTema(msg, num(v) + ' no cuadra: la última foto antes de la recarga marcaba ' + num(previa.nivel) + ' pulg y el tanque solo baja.');
+  }
+  const quien = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ');
+  const iniAntes = rec.inicial === '' || rec.inicial === null ? 'sin dato' : num(rec.inicial);
+  ponerEnRecarga(rec.fila, 'Inicial (pulg)', v);
+  ponerEnRecarga(rec.fila, 'Origen del nivel inicial', 'Técnico (/antes)');
+  if (fin !== null) ponerEnRecarga(rec.fila, 'Pulgadas recargadas', Math.round((fin - v) * 10) / 10);
+  recalcularTodo();
+  try { sincronizarCostos(); } catch (e) { Logger.log('Costos: ' + e.message); }
+  const p = partesFecha(rec.t);
+  const m3 = fin !== null ? m3Recarga(rec.sede, v, fin) : null;
+  const env = responderEnTema(msg, '✏️ <b>Recarga del ' + p.dia + ' ' + MESES_CORTOS[p.mes - 1] + ' ajustada</b> por ' + escaparHtml(quien) +
+    ': nivel antes de llenar <b>' + iniAntes + ' → ' + num(v) + ' pulg</b>.' +
+    (fin !== null ? '\nRecarga: ' + num(v) + ' → ' + num(fin) + ' pulg (' + signoTxt(fin - v) + ')' + (m3 !== null ? ' ≈ ' + miles(m3) + ' m³' : '') + '.' : ''));
+  if (env && env.ok) agregarIdBot(rec, env.result.message_id);
 }
 
 function sedeDeTema(sedes, tema, msg) {
@@ -1845,7 +1976,7 @@ function recalcularTodo() {
   nombres.forEach(function(nm) { const c = enc.indexOf(nm); if (c >= 0) col[nm] = { c: c + 1, v: h.getRange(2, c + 1, n, 1).getValues() }; });
   // Las columnas de m³ se vacían primero: las lecturas que no cuentan (reemplazadas, descartadas, dudosas) quedan en blanco
   Object.keys(COLS_LEC_NUEVAS).forEach(function(nm) { if (col[nm]) col[nm].v.forEach(function(f) { f[0] = ''; }); });
-  const precios = leerPrecios();
+  const precios = leerPrecios(), iniciales = inicialesDeRecargas();
   const poner = function(fila, nm, v) { if (col[nm]) col[nm].v[fila - 2][0] = (v === null || v === undefined) ? '' : v; };
   const lecturas = leerLecturas();
   leerSedes().forEach(function(sede) {
@@ -1860,7 +1991,7 @@ function recalcularTodo() {
       poner(l.fila, 'Horas desde la anterior', a.horas === null ? null : Math.round(a.horas * 10) / 10);
       // m³ = aforo de la lectura anterior − aforo de esta (0 si subió); la primera lectura queda vacía
       if (previas.length) {
-        const m3 = consumoM3(sede.nombre, previas[previas.length - 1].nivel, l.nivel);
+        const m3 = consumoEntre(sede.nombre, previas[previas.length - 1], l, iniciales);
         const precio = precioDe(precios, l.t);
         poner(l.fila, 'm³ consumidos', m3 === null ? null : Math.round(m3 * 10) / 10);
         poner(l.fila, 'Costo del consumo', m3 === null || !precio ? null : Math.round(m3 * precio));
@@ -1929,7 +2060,7 @@ function resumenSede(sede, lecturas) {
     nivel: ult ? ult.nivel : null, pct: ult ? porcentaje(ult.nivel, sede.capacidad) : null, ultimaT: ult ? ult.t : null,
     prom7: p7, prom30: p30, prom48: p48, recargaT: ultRec ? ultRec.t : null, recargaCambio: recCambio,
     dias: dias, estado: estado, reciente: reciente, ritmoAlto: rt.alto,
-    consumo: consumoPeriodos(sede.nombre, serie, leerPrecios())
+    consumo: consumoPeriodos(sede.nombre, serie, leerPrecios(), inicialesDeRecargas())
   };
 }
 
