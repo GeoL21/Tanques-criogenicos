@@ -37,9 +37,181 @@ function miles(n) {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/*****************************************************************
+ * AFORO (pestaña "Aforo": Sede | Pulgadas | m³ | kg)
+ *
+ * - copiarAforo() se ejecuta UNA vez a mano: copia los valores de la hoja
+ *   "Tanque de oxigeno Barranquilla/Baranoa" (solo la lee, no la cambia).
+ * - Todos los m³ (recargas y consumo) salen de esa pestaña. Si alguien la
+ *   borra, se usa TABLA_M3 de arriba como respaldo para que el bot no falle.
+ *****************************************************************/
+const HOJA_AFORO = 'Aforo';
+const ENC_AFORO = ['Sede', 'Pulgadas', 'm³', 'kg'];
+const ORIGEN_AFORO = {
+  id: '14XpbVo-h_rdewyeZejLl-0xhPqbB40HrYgfXGleqbQU',
+  pestanas: [{ sede: 'Barranquilla', nombre: 'Aforo B/quilla' }, { sede: 'Baranoa', nombre: 'Aforo Baranoa' }]
+};
+let AFORO_CACHE = null;
+
+/**
+ * EJECUTAR UNA VEZ desde el editor: crea la pestaña Aforo con la tabla de cada tanque,
+ * agrega "m³ consumidos" y "Costo del consumo" a Lecturas, las rellena y recalcula Recargas.
+ * Se puede repetir sin problema (reescribe la pestaña Aforo con lo que tenga el origen).
+ */
+function copiarAforo() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const origen = SpreadsheetApp.openById(ORIGEN_AFORO.id);
+  const filas = [];
+  ORIGEN_AFORO.pestanas.forEach(function(p) {
+    const h = origen.getSheetByName(p.nombre);
+    if (!h) throw new Error('No encontré la pestaña "' + p.nombre + '" en la hoja de origen.');
+    const v = h.getDataRange().getValues();
+    const ix = indices(v[0]);
+    ['in H2O', 'm3', 'KG'].forEach(function(n) {
+      if (ix[n] === undefined) throw new Error('La pestaña "' + p.nombre + '" no tiene la columna "' + n + '".');
+    });
+    let n = 0;
+    for (let r = 1; r < v.length; r++) {
+      const pulg = v[r][ix['in H2O']], m3 = v[r][ix['m3']], kg = v[r][ix['KG']];
+      if (pulg === '' || m3 === '' || isNaN(pulg) || isNaN(m3)) continue;
+      filas.push([p.sede, Number(pulg), Number(m3), kg === '' || isNaN(kg) ? '' : Number(kg)]);
+      n++;
+    }
+    Logger.log(p.sede + ': ' + n + ' filas copiadas de "' + p.nombre + '".');
+  });
+
+  // Pestaña destino (solo esta; la hoja de origen no se toca)
+  let h = ss.getSheetByName(HOJA_AFORO);
+  if (!h) h = ss.insertSheet(HOJA_AFORO);
+  const enc = h.getRange(1, 1, 1, ENC_AFORO.length).getValues()[0];
+  if (enc.join('') === '') h.getRange(1, 1, 1, ENC_AFORO.length).setValues([ENC_AFORO]);
+  const ix = indices(h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0]);
+  if (h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
+  // Escritura por encabezado
+  const ancho = h.getLastColumn();
+  const salida = filas.map(function(f) {
+    const fila = new Array(ancho).fill('');
+    ENC_AFORO.forEach(function(nm, i) { if (ix[nm] !== undefined) fila[ix[nm]] = f[i]; });
+    return fila;
+  });
+  h.getRange(2, 1, salida.length, ancho).setValues(salida);
+  try { h.setFrozenRows(1); } catch (e) {}
+  crearTablaAforo(ss, h, salida.length + 1);
+  AFORO_CACHE = null;
+
+  // Comparación con la tabla que tenía el código
+  const af = leerAforo();
+  Object.keys(TABLA_M3).forEach(function(sede) {
+    const dif = [];
+    TABLA_M3[sede].forEach(function(m3, p) { if (af[sede] && af[sede][p] !== m3) dif.push(p + '"'); });
+    Logger.log(sede + ': ' + (dif.length ? 'difiere de la tabla anterior en ' + dif.join(', ') : 'igual a la tabla anterior.'));
+  });
+
+  // Columnas nuevas en Lecturas, relleno y recargas
+  PropertiesService.getScriptProperties().deleteProperty('COLUMNAS_V');
+  agregarColumnasRecargas();
+  recalcularTodo();
+  sincronizarCostos();
+  probarConsumo();
+}
+
+/** Convierte la pestaña Aforo en una tabla de Sheets (si aún no lo es). */
+function crearTablaAforo(ss, h, filas) {
+  try {
+    const info = Sheets.Spreadsheets.get(ss.getId(), { fields: 'sheets(properties(sheetId),tables(name,tableId,range))' });
+    let tabla = null;
+    info.sheets.forEach(function(s) { (s.tables || []).forEach(function(t) { if (t.name === HOJA_AFORO) tabla = t; }); });
+    const rango = { sheetId: h.getSheetId(), startRowIndex: 0, endRowIndex: filas, startColumnIndex: 0, endColumnIndex: ENC_AFORO.length };
+    if (tabla) {
+      Sheets.Spreadsheets.batchUpdate({ requests: [{ updateTable: { table: { tableId: tabla.tableId, range: rango }, fields: 'range' } }] }, ss.getId());
+      return;
+    }
+    Sheets.Spreadsheets.batchUpdate({ requests: [{ addTable: { table: {
+      name: HOJA_AFORO, range: rango,
+      columnProperties: [
+        { columnIndex: 0, columnName: 'Sede', columnType: 'TEXT' },
+        { columnIndex: 1, columnName: 'Pulgadas', columnType: 'DOUBLE' },
+        { columnIndex: 2, columnName: 'm³', columnType: 'DOUBLE' },
+        { columnIndex: 3, columnName: 'kg', columnType: 'DOUBLE' }
+      ]
+    } } }] }, ss.getId());
+  } catch (e) {
+    Logger.log('La pestaña Aforo quedó sin formato de tabla: ' + e.message);
+  }
+}
+
+/** Tabla de aforo por sede: {Barranquilla: [0, 7, 7, 28, …]} (la posición es la pulgada). */
+function leerAforo() {
+  if (AFORO_CACHE) return AFORO_CACHE;
+  const out = {};
+  try {
+    const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_AFORO);
+    if (h && h.getLastRow() > 1) {
+      const v = h.getDataRange().getValues();
+      const ix = indices(v[0]);
+      if (ix['Sede'] !== undefined && ix['Pulgadas'] !== undefined && ix['m³'] !== undefined) {
+        for (let r = 1; r < v.length; r++) {
+          const sede = String(v[r][ix['Sede']] || '').trim(), p = v[r][ix['Pulgadas']], m3 = v[r][ix['m³']];
+          if (!sede || p === '' || m3 === '' || isNaN(p) || isNaN(m3)) continue;
+          if (!out[sede]) out[sede] = [0];
+          out[sede][Math.round(Number(p))] = Number(m3);
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log('No se pudo leer la pestaña Aforo: ' + e.message);
+  }
+  Object.keys(TABLA_M3).forEach(function(sede) {
+    const t = out[sede];
+    // Respaldo: si falta la sede, tiene huecos o es muy corta, se usa la tabla del código
+    let ok = t && t.length > 10;
+    if (ok) for (let i = 0; i < t.length; i++) if (typeof t[i] !== 'number') { ok = false; break; }
+    if (!ok) out[sede] = TABLA_M3[sede];
+  });
+  AFORO_CACHE = out;
+  return out;
+}
+
+/** m³ consumidos entre dos lecturas (si el nivel subió, por recarga o ruido, es 0). */
+function consumoM3(sede, nivelAntes, nivelAhora) {
+  const a = m3DeNivel(sede, nivelAntes), b = m3DeNivel(sede, nivelAhora);
+  if (a === null || b === null) return null;
+  return Math.max(0, a - b);
+}
+
+/**
+ * m³ y costo de hoy y del mes en curso (hora de Colombia) para una sede.
+ * serie: lecturas válidas de la sede en orden de fecha [{t, nivel}].
+ * Cada consumo cuenta en el día de la lectura que lo cierra.
+ */
+function consumoPeriodos(sede, serie, precios) {
+  const tz = Session.getScriptTimeZone(), ahora = new Date();
+  const hoy = Utilities.formatDate(ahora, tz, 'yyyy-MM-dd'), mes = hoy.slice(0, 7);
+  const out = { hoy: { m3: 0, costo: 0 }, mes: { m3: 0, costo: 0 } };
+  for (let i = 1; i < serie.length; i++) {
+    const dia = Utilities.formatDate(new Date(serie[i].t), tz, 'yyyy-MM-dd');
+    if (dia.slice(0, 7) !== mes) continue;
+    const m3 = consumoM3(sede, serie[i - 1].nivel, serie[i].nivel);
+    if (!m3) continue;
+    const precio = precioDe(precios, serie[i].t) || 0;
+    out.mes.m3 += m3; out.mes.costo += m3 * precio;
+    if (dia === hoy) { out.hoy.m3 += m3; out.hoy.costo += m3 * precio; }
+  }
+  ['hoy', 'mes'].forEach(function(k) { out[k].m3 = Math.round(out[k].m3 * 10) / 10; out[k].costo = Math.round(out[k].costo); });
+  return out;
+}
+
+/** Prueba: Barranquilla de 90" a 84" debe dar 236 m³ = $657.732 (precio $2.787). */
+function probarConsumo() {
+  const m3 = consumoM3('Barranquilla', 90, 84);
+  const precio = precioDe(leerPrecios(), new Date(2026, 11, 18).getTime());
+  Logger.log('Prueba Barranquilla 90" → 84": ' + m3 + ' m³ × $' + miles(precio) + ' = $' + miles(Math.round(m3 * precio)) +
+    (m3 === 236 && Math.round(m3 * precio) === 657732 ? '  ✔ correcto' : '  ✘ NO coincide (debe dar 236 m³ = $657.732)'));
+}
+
 /** m³ que hay en el tanque con ese nivel (si el nivel tiene decimales, se reparte entre las dos pulgadas). */
 function m3DeNivel(sede, pulg) {
-  const t = TABLA_M3[sede];
+  const t = leerAforo()[sede];
   if (!t || pulg === '' || pulg === null || isNaN(pulg)) return null;
   const p = Math.max(0, Math.min(t.length - 1, Number(pulg)));
   const a = Math.floor(p), b = Math.min(t.length - 1, a + 1);

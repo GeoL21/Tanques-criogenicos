@@ -162,6 +162,13 @@ nav .ninst{display:none}
 .pill.ok{background:var(--okf);color:#22694B}.pill.av{background:var(--avisof);color:#8A5200}.pill.mal{background:var(--malf);color:#9B2C1F}.pill.nd{background:#F1EFE8;color:#5a5650}
 .tc .ex{font-size:12.5px;color:var(--sec);margin-top:6px;line-height:1.45}
 .tc .ex.av{color:#8A5200;font-weight:600}
+/* Consumo en m³ y pesos (hoy y mes), por la tabla de aforo */
+.top .tc:has(.cons){flex-wrap:wrap}
+.cons{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 16px;border-top:1px solid var(--borde);padding-top:10px;margin-top:-4px}
+.cons div{min-width:0}
+.cons span{display:block;font-size:12px;font-weight:700;color:var(--sec)}
+.cons b{display:block;font-size:15px;font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cons b i{font-style:normal;color:var(--sec);font-weight:600;margin:0 6px}
 .kp .k{font-size:12.5px;color:var(--sec);font-weight:600}
 .kp b{display:block;font-size:20px;font-weight:800;margin-top:6px;line-height:1.15}
 .kp small{display:block;font-size:12.5px;color:var(--sec);margin-top:3px;line-height:1.35}
@@ -799,7 +806,13 @@ function tanqueCard(s){
   <div class="tx"><div class="sd">${esc(s.sede)}${urg?' · recarga urgente':''}<small>${fechaHora(s.ultimaT)} · ${hace(s.ultimaT)}</small></div>
    <div class="nv">${num(s.nivel)} <span>pulg</span></div>
    <div class="pc">${s.pct} % de ${s.capacidad} · recarga a ${s.aviso}</div>
-   ${cuenta}${pill}${ex.length?`<div class="ex">${ex.join(' · ')}</div>`:''}${av}${sinFoto(s)}</div></div>`;
+   ${cuenta}${pill}${ex.length?`<div class="ex">${ex.join(' · ')}</div>`:''}${av}${sinFoto(s)}</div>${consumoHtml(s)}</div>`;
+}
+/* Hoy y Mes: m³ consumidos (tabla de aforo) y su costo al precio del año */
+function consumoHtml(s){
+ const c=s.consumo;if(!c||!c.hoy||!c.mes)return '';
+ const f=(et,x)=>`<div><span>${et}</span><b>${Math.round(x.m3||0).toLocaleString('es-CO')} m³<i>·</i>$${Math.round(x.costo||0).toLocaleString('es-CO')}</b></div>`;
+ return `<div class="cons" aria-label="Consumo en metros cúbicos y costo">${f('Hoy',c.hoy)}${f('Mes',c.mes)}</div>`;
 }
 /* Tanque criogénico dibujado: válvula con vapor, cuerpo con líquido y ola, línea de recarga y patas */
 function tanque(pct,color,pctAviso,urg,etq){
@@ -1205,7 +1218,8 @@ function demo(){
  function res(s,cap,aviso){const v=lec.filter(l=>l.sede===s&&l.estado!=='Dudosa').sort((a,b)=>a.t-b.t),u=v[v.length-1],r=v.filter(l=>l.mov==='Recarga').pop();
   const c7=v.filter(l=>l.t>ahora-7*D&&l.mov!=='Recarga'&&l.cambio!=null),p7=c7.length?-c7.reduce((a,l)=>a+Math.min(0,l.cambio),0)/7:null;
   const dias=p7&&u.nivel>aviso?(u.nivel-aviso)/p7:null;
-  return{sede:s,capacidad:cap,escala:s==='Baranoa'?100:200,aviso,nivel:u.nivel,pct:u.pct,ultimaT:u.t,prom7:p7,prom30:p7,recargaT:r?r.t:null,recargaCambio:r?r.cambio:null,dias,estado:u.nivel<=aviso?'Necesita recarga':dias!=null&&dias<2?'Recarga pronto':'Normal'};}
+  return{sede:s,capacidad:cap,escala:s==='Baranoa'?100:200,aviso,nivel:u.nivel,pct:u.pct,ultimaT:u.t,prom7:p7,prom30:p7,recargaT:r?r.t:null,recargaCambio:r?r.cambio:null,dias,estado:u.nivel<=aviso?'Necesita recarga':dias!=null&&dias<2?'Recarga pronto':'Normal',
+  consumo:s==='Barranquilla'?{hoy:{m3:236,costo:657732},mes:{m3:1840,costo:5128080}}:{hoy:{m3:235.5,costo:656339},mes:{m3:3120,costo:8695440}}};}
  const recargas=lec.filter(l=>l.mov==='Recarga').map((l,i)=>({t:l.t,sede:l.sede,inicial:l.nivel-l.cambio,final:l.nivel,cambio:l.cambio,remision:i%3===2?'':String(995292+i*37),estado:i%3===2?'Falta remisión':'Completa',registro:i%3===2?'':(l.sede==='Baranoa'?'Kevin':'Pastor Aleman')}));
  return{ok:true,generado:ahora,sedes:[res('Barranquilla',136,40),res('Baranoa',80,24)],lecturas:lec,recargas};
 }

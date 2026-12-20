@@ -9,8 +9,8 @@
       },
       {
         "userSymbol": "Slides",
-        "serviceId": "slides",
-        "version": "v1"
+        "version": "v1",
+        "serviceId": "slides"
       }
     ]
   },

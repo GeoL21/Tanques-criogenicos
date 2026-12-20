@@ -46,7 +46,9 @@ const COLS_REC_NUEVAS = { 'Fecha de la remisión': 'DATE', 'Presión inicial (ba
   // Costos (ver Costos.gs)
   'm³ por tabla': 'DOUBLE', 'Precio por m³': 'CURRENCY', 'Costo estimado': 'CURRENCY',
   'N.º factura': 'TEXT', 'm³ facturados': 'DOUBLE', 'Costo facturado': 'CURRENCY' };
-const VERSION_COLUMNAS = '2';
+/** Columnas de consumo en m³ que se agregan al final de la tabla Lecturas (ver costos.js). */
+const COLS_LEC_NUEVAS = { 'm³ consumidos': 'DOUBLE', 'Costo del consumo': 'CURRENCY' };
+const VERSION_COLUMNAS = '3';
 const ESTADOS_RECARGA = ['Falta remisión', 'Completa'];
 const DESDE_REMISION = 'Desde remisión'; // va en "ID de la lectura" cuando la recarga se creó solo con la remisión
 const PEDIR_REMISION = '📝 <b>Responde a este mensaje con el número de remisión de Messer.</b>';
@@ -400,39 +402,71 @@ function responderEnTema(msg, html) {
   return telegram('sendMessage', d);
 }
 
-/** Se ejecuta cada 5 minutos: trae lo nuevo del grupo y lo procesa. */
-/** Hora en que empezó esta ejecución: Apps Script corta a los 6 minutos, así que se deja margen. */
+/** Hora en que empezó esta ejecución. Apps Script corta a los 6 minutos. */
 const INICIO_EJECUCION = Date.now();
-const LIMITE_MS = 4 * 60000; // después de 4 min no se empieza nada nuevo (queda para la próxima revisión)
-function sinTiempo() { return Date.now() - INICIO_EJECUCION > LIMITE_MS; }
+const LIMITE_MS = 4 * 60000;   // después de 4 min no se empieza nada nuevo
+const MS_POR_FOTO = 150000;    // una foto puede tardar hasta ~2,5 min (Gemini + lupa + reintentos)
+const CORTE_MS = 330000;       // 5,5 min: margen antes del corte de Apps Script
 
+function transcurrido() { return Date.now() - INICIO_EJECUCION; }
+function sinTiempo() { return transcurrido() > LIMITE_MS; }
+/** ¿Queda tiempo para empezar una foto completa sin que Apps Script la corte? (solo antes de los 3 min) */
+function alcanzaParaFoto() { return transcurrido() + MS_POR_FOTO < CORTE_MS; }
+
+function esMensajeConFoto(m) {
+  return !!(m && ((m.photo && m.photo.length) || (m.document && /^image\//.test(m.document.mime_type || ''))));
+}
+
+/** Se ejecuta cada 5 minutos: primero lo nuevo del grupo; con el tiempo que sobre, las fotos pendientes. */
 function procesarTelegram() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
+  if (!lock.tryLock(1000)) return; // otra revisión sigue trabajando: esta se salta su turno
   try {
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('LISTAS_V') !== VERSION_LISTAS) actualizarListas();
     if (props.getProperty('COLUMNAS_V') !== VERSION_COLUMNAS) agregarColumnasRecargas();
-    let offset = Number(props.getProperty('OFFSET') || 0);
-    const r = telegram('getUpdates', { offset: offset, timeout: 0, allowed_updates: ['message'] });
-    if (!sinTiempo()) try { reintentarPendientes(); } catch (e) { Logger.log('Reintentos: ' + e.message); }
-    if (!sinTiempo()) try { reintentarRemisiones(); } catch (e) { Logger.log('Remisiones pendientes: ' + e.message); }
-    try { sincronizarCostos(); } catch (e) { Logger.log('Costos: ' + e.message); }
-    if (!r.ok || !r.result.length) return;
-    for (let k = 0; k < r.result.length; k++) {
-      const u = r.result[k];
-      // Si ya va muy avanzado el tiempo, los mensajes que faltan quedan para la próxima revisión (no se pierden)
-      if (sinTiempo()) { Logger.log('Sin tiempo: quedan ' + (r.result.length - k) + ' mensajes para la próxima revisión'); break; }
-      offset = u.update_id + 1;
-      props.setProperty('OFFSET', String(offset)); // se guarda antes, para no repetir si algo falla
-      if (!u.message) continue;
-      try {
-        manejarMensaje(u.message);
-      } catch (e) {
-        Logger.log('Error con el mensaje ' + u.message.message_id + ': ' + e.stack);
-        try { responderEnTema(u.message, 'No pude procesar esta foto por un error: <i>' + escaparHtml(e.message) + '</i>'); } catch (e2) {}
+
+    // 1) Mensajes nuevos (tienen prioridad)
+    const offset = Number(props.getProperty('OFFSET') || 0);
+    const r = telegram('getUpdates', { offset: offset, timeout: 0, limit: 20, allowed_updates: ['message'] });
+    const lista = r.ok ? r.result : [];
+    for (let k = 0; k < lista.length; k++) {
+      const u = lista[k];
+      const conFoto = esMensajeConFoto(u.message);
+      if (sinTiempo() || (conFoto && !alcanzaParaFoto())) {
+        Logger.log('Sin tiempo: quedan ' + (lista.length - k) + ' mensajes para la próxima revisión');
+        break;
       }
+      // Si este mismo mensaje ya cortó por tiempo una revisión anterior, se cuenta el intento
+      const enCurso = JSON.parse(props.getProperty('EN_CURSO') || 'null');
+      const intentos = enCurso && enCurso.id === u.update_id ? enCurso.intentos : 0;
+      if (intentos >= 2) {
+        Logger.log('Mensaje ' + u.update_id + ' se cortó 2 veces por tiempo: se salta');
+        if (u.message && conFoto) {
+          try { responderEnTema(u.message, '⚠️ Esta foto tardó demasiado en procesarse y no la pude registrar. ' +
+            'Súbela de nuevo o escribe el nivel con <code>/corregir</code>.'); } catch (e) {}
+        }
+      } else {
+        props.setProperty('EN_CURSO', JSON.stringify({ id: u.update_id, intentos: intentos + 1 }));
+        if (u.message) {
+          try {
+            manejarMensaje(u.message);
+          } catch (e) {
+            Logger.log('Error con el mensaje ' + u.message.message_id + ': ' + e.stack);
+            try { responderEnTema(u.message, 'No pude procesar esta foto por un error: <i>' + escaparHtml(e.message) + '</i>'); } catch (e2) {}
+          }
+        }
+      }
+      // El offset se guarda DESPUÉS de procesar: si Apps Script corta a mitad, el mensaje se repite
+      // en la próxima revisión (manejarMensaje ya ignora las fotos que quedaron registradas).
+      props.setProperty('OFFSET', String(u.update_id + 1));
+      props.deleteProperty('EN_CURSO');
     }
+
+    // 2) Fotos y remisiones pendientes (IA ocupada), solo si queda tiempo para una foto completa
+    if (alcanzaParaFoto()) try { reintentarPendientes(); } catch (e) { Logger.log('Reintentos: ' + e.message); }
+    if (alcanzaParaFoto()) try { reintentarRemisiones(); } catch (e) { Logger.log('Remisiones pendientes: ' + e.message); }
+    if (!sinTiempo()) try { sincronizarCostos(); } catch (e) { Logger.log('Costos: ' + e.message); }
   } finally {
     lock.releaseLock();
   }
@@ -600,7 +634,7 @@ function reintentarPendientes() {
   const pend = leerLecturas().filter(function(l) {
     // También las de antes de este cambio que dijeron "código 503/500/429" (Google ocupado)
     return l.estado === 'Dudosa' && l.fotoId && (l.nota.indexOf(IA_NO_DISPONIBLE) === 0 || /código (503|500|429)/.test(l.nota));
-  }).slice(0, 2);
+  }).slice(0, 1);
   if (!pend.length || iaEnPausa()) return;
   const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_LEC);
   const enc = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].map(function(t) { return String(t).trim(); });
@@ -797,23 +831,31 @@ function actualizarListas() {
   }
 }
 
-/** Agrega a la tabla Recargas las columnas nuevas (datos leídos de la remisión), una sola vez. */
+/** Agrega a las tablas Recargas y Lecturas las columnas nuevas, una sola vez (busca por encabezado). */
 function agregarColumnasRecargas() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const h = ss.getSheetByName(HOJA_REC);
-  if (!h) return;
+  agregarColumnasTabla(ss, HOJA_REC, 'Recargas', COLS_REC_NUEVAS);
+  const lecNuevas = agregarColumnasTabla(ss, HOJA_LEC, 'Lecturas', COLS_LEC_NUEVAS);
+  PropertiesService.getScriptProperties().setProperty('COLUMNAS_V', VERSION_COLUMNAS);
+  if (lecNuevas) recalcularTodo(); // rellena las lecturas que ya existen
+}
+
+/** Agrega al final de una tabla las columnas que le falten. Devuelve cuántas agregó. */
+function agregarColumnasTabla(ss, nombreHoja, nombreTabla, mapa) {
+  const h = ss.getSheetByName(nombreHoja);
+  if (!h) return 0;
   const enc = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].map(function(t) { return String(t).trim(); });
-  const faltan = Object.keys(COLS_REC_NUEVAS).filter(function(n) { return enc.indexOf(n) < 0; });
+  const faltan = Object.keys(mapa).filter(function(n) { return enc.indexOf(n) < 0; });
   if (faltan.length) {
     let hecho = false;
     try {
       const info = Sheets.Spreadsheets.get(ss.getId(), { fields: 'sheets(properties(sheetId),tables(tableId,name,range,columnProperties))' });
       info.sheets.forEach(function(sh) {
         (sh.tables || []).forEach(function(t) {
-          if (t.name !== 'Recargas' || hecho) return;
+          if (t.name !== nombreTabla || hecho) return;
           const fin = t.range.endColumnIndex;
           const cols = (t.columnProperties || []).concat(faltan.map(function(n, i) {
-            return { columnIndex: fin - t.range.startColumnIndex + i, columnName: n, columnType: COLS_REC_NUEVAS[n] };
+            return { columnIndex: fin - t.range.startColumnIndex + i, columnName: n, columnType: mapa[n] };
           }));
           const rango = JSON.parse(JSON.stringify(t.range));
           rango.endColumnIndex = fin + faltan.length;
@@ -823,14 +865,14 @@ function agregarColumnasRecargas() {
         });
       });
     } catch (e) {
-      Logger.log('No se pudo ampliar la tabla Recargas: ' + e.message);
+      Logger.log('No se pudo ampliar la tabla ' + nombreTabla + ': ' + e.message);
     }
     if (!hecho) { // sin tabla: encabezados al final
       const c = h.getLastColumn() + 1;
       h.getRange(1, c, 1, faltan.length).setValues([faltan]);
     }
   }
-  PropertiesService.getScriptProperties().setProperty('COLUMNAS_V', VERSION_COLUMNAS);
+  return faltan.length;
 }
 
 /***********************
@@ -1527,21 +1569,26 @@ function llamarGemini(prompt, blob) {
       modelo = buscarModelo();
       r = pedir(modelo);
     }
-    // Google ocupado (500/503): un solo reintento corto
-    if ([500, 503].indexOf(r.getResponseCode()) >= 0) {
-      Utilities.sleep(5000);
+    const ocupado = function(x) { return [429, 500, 503].indexOf(x.getResponseCode()) >= 0; };
+    // Google ocupado (500/503): un reintento corto con el mismo modelo
+    if ([500, 503].indexOf(r.getResponseCode()) >= 0 && !sinTiempo()) {
+      Utilities.sleep(3000);
       r = pedir(modelo);
     }
-    // Límite de uso (429): probar los otros modelos, que tienen su propio cupo gratis
-    if (r.getResponseCode() === 429) {
+    // Sigue ocupado (503/500) o sin cupo (429): probar los otros modelos de la lista
+    if (ocupado(r)) {
       const otros = listaModelos().filter(function(m) { return m !== modelo; });
-      for (let i = 0; i < otros.length && r.getResponseCode() === 429 && !sinTiempo(); i++) {
+      for (let i = 0; i < otros.length && ocupado(r) && !sinTiempo(); i++) {
         const r2 = pedir(otros[i]);
-        if (r2.getResponseCode() === 200) { modelo = otros[i]; props.setProperty('GEMINI_MODELO_AUTO', modelo); }
+        if (r2.getResponseCode() === 200) {
+          Logger.log('Gemini: ' + modelo + ' ocupado, se usó ' + otros[i]);
+          modelo = otros[i];
+          props.setProperty('GEMINI_MODELO_AUTO', modelo);
+        }
         if (r2.getResponseCode() !== 404) r = r2;
       }
       if (r.getResponseCode() === 429) {
-        // Todos agotados: pausa de 1 hora para no seguir gastando intentos
+        // Todos sin cupo: pausa de 1 hora para no seguir gastando intentos
         props.setProperty('IA_PAUSA_HASTA', String(Date.now() + 60 * 60000));
       }
     }
@@ -1590,7 +1637,7 @@ function aplicarGeometria(ia, blob, sede) {
     if (dif > sede.escala * 0.12) { ia.confianza = 'baja'; nota += ' Diferencia grande: revisar la foto.'; }
   }
   ia.motivo = nota;
-  if (LUPA[normalizar(sede.nombre)] && t) aplicarLupa(ia, blob, sede, t);
+  if (LUPA[normalizar(sede.nombre)] && t && !sinTiempo()) aplicarLupa(ia, blob, sede, t);
   return ia;
 }
 
@@ -1792,9 +1839,13 @@ function recalcularTodo() {
   const n = h.getLastRow() - 1;
   if (n < 1) return actualizarResumen();
   const enc = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].map(function(t) { return String(t).trim(); });
-  const nombres = ['% lleno', 'Cambio (pulg)', 'Movimiento', 'Consumo por día (pulg)', 'Horas desde la anterior'];
+  const nombres = ['% lleno', 'Cambio (pulg)', 'Movimiento', 'Consumo por día (pulg)', 'Horas desde la anterior',
+    'm³ consumidos', 'Costo del consumo'];
   const col = {};
   nombres.forEach(function(nm) { const c = enc.indexOf(nm); if (c >= 0) col[nm] = { c: c + 1, v: h.getRange(2, c + 1, n, 1).getValues() }; });
+  // Las columnas de m³ se vacían primero: las lecturas que no cuentan (reemplazadas, descartadas, dudosas) quedan en blanco
+  Object.keys(COLS_LEC_NUEVAS).forEach(function(nm) { if (col[nm]) col[nm].v.forEach(function(f) { f[0] = ''; }); });
+  const precios = leerPrecios();
   const poner = function(fila, nm, v) { if (col[nm]) col[nm].v[fila - 2][0] = (v === null || v === undefined) ? '' : v; };
   const lecturas = leerLecturas();
   leerSedes().forEach(function(sede) {
@@ -1807,6 +1858,13 @@ function recalcularTodo() {
       poner(l.fila, 'Movimiento', a.movimiento);
       poner(l.fila, 'Consumo por día (pulg)', a.porDia === null ? null : Math.round(a.porDia * 10) / 10);
       poner(l.fila, 'Horas desde la anterior', a.horas === null ? null : Math.round(a.horas * 10) / 10);
+      // m³ = aforo de la lectura anterior − aforo de esta (0 si subió); la primera lectura queda vacía
+      if (previas.length) {
+        const m3 = consumoM3(sede.nombre, previas[previas.length - 1].nivel, l.nivel);
+        const precio = precioDe(precios, l.t);
+        poner(l.fila, 'm³ consumidos', m3 === null ? null : Math.round(m3 * 10) / 10);
+        poner(l.fila, 'Costo del consumo', m3 === null || !precio ? null : Math.round(m3 * precio));
+      }
       previas.push({ t: l.t, nivel: l.nivel });
     });
   });
@@ -1870,7 +1928,8 @@ function resumenSede(sede, lecturas) {
     sede: sede.nombre, capacidad: sede.capacidad, escala: sede.escala, aviso: sede.aviso,
     nivel: ult ? ult.nivel : null, pct: ult ? porcentaje(ult.nivel, sede.capacidad) : null, ultimaT: ult ? ult.t : null,
     prom7: p7, prom30: p30, prom48: p48, recargaT: ultRec ? ultRec.t : null, recargaCambio: recCambio,
-    dias: dias, estado: estado, reciente: reciente, ritmoAlto: rt.alto
+    dias: dias, estado: estado, reciente: reciente, ritmoAlto: rt.alto,
+    consumo: consumoPeriodos(sede.nombre, serie, leerPrecios())
   };
 }
 

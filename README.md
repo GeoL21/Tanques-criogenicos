@@ -66,3 +66,11 @@ Si el bot responde que no sabe de qué tanque es el tema, escribir en ese tema `
   - Rojo: en el nivel de recarga o a menos de 1 día.
   - Los días se calculan con el consumo de las **últimas 48 h**, sin contar recargas (hacen falta unas 12 h de lecturas). Si en las últimas horas el consumo es mucho más alto, se usa ese.
 - Para cambiar capacidad o nivel de recarga: pestaña **Config**.
+
+## Consumo en m³ y pesos (19 dic 2026)
+
+- La pestaña **Aforo** (Sede | Pulgadas | m³ | kg) es la tabla de conversión de cada tanque. Se copió una sola vez con la función `copiarAforo` desde la hoja *Tanque de oxigeno Barranquilla/Baranoa* (que no se modifica).
+- En **Lecturas**, *m³ consumidos* = m³ de la lectura anterior − m³ de esta (misma sede, interpolando decimales). Si el nivel subió (recarga) es 0. *Costo del consumo* usa el precio del año en **Precios y presupuesto**.
+- En **Recargas**, *m³ por tabla* sale de la misma pestaña Aforo.
+- El tablero muestra en cada tanque **Hoy** y **Mes**: m³ consumidos y su costo.
+- Prueba: Barranquilla de 90" a 84" = 236 m³ × $2.787 = $657.732.

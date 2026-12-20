@@ -1,3 +1,4 @@
+
 /*****************************************************************
  * HUELLA (llaves de acceso / WebAuthn) para acciones de administrador
  * del tablero, como descartar fotos dudosas.
