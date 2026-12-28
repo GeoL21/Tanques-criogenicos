@@ -53,9 +53,9 @@ const COLS_LEC_NUEVAS = { 'm³ consumidos': 'DOUBLE', 'Costo del consumo': 'CURR
 const VERSION_COLUMNAS = '4';
 /** Si la última foto antes de una recarga tiene más de estas horas, el nivel inicial se estima con el consumo. */
 const HORAS_FOTO_ANTES = 2;
-/** Avisos de foto en el tema de cada tanque (7:00 a. m. y 1:00 p. m.), solo si falta la foto de ese turno. */
-const HORAS_AVISO_FOTO = [7, 13];
-const VERSION_AVISOS = '1';
+/** Aviso de foto en el tema de cada tanque, una vez al día (9:00 a. m.), solo si ese día aún no hay foto. */
+const HORAS_AVISO_FOTO = [9];
+const VERSION_AVISOS = '2';
 const ESTADOS_RECARGA = ['Falta remisión', 'Completa'];
 const DESDE_REMISION = 'Desde remisión'; // va en "ID de la lectura" cuando la recarga se creó solo con la remisión
 const PEDIR_REMISION = '📝 <b>Responde a este mensaje con el número de remisión de Messer.</b>';
@@ -1388,12 +1388,12 @@ function ponerChipRecarga(fila, nombre, url) {
   if (c >= 0) ponerChip(ss, h, fila, c + 1, url);
 }
 
-/** Se ejecuta a las 7:00 a. m.: avisa si falta la foto de algún tanque y recuerda las remisiones pendientes. */
+/** Se ejecuta a las 7:00 a. m.: recuerda las remisiones pendientes. */
 function recordarRemisiones() {
   const grupo = PropertiesService.getScriptProperties().getProperty('GRUPO_ID');
   if (!grupo) return;
   const sedes = leerSedes();
-  // (La falta de foto la avisa avisarFotos, a las 7:00 a. m. y a la 1:00 p. m.)
+  // (La falta de foto la avisa avisarFotos, una vez al día a las 9:00 a. m.)
   leerRecargas().filter(function(r) { return r.estado === 'Falta remisión'; }).forEach(function(r) {
     const sede = sedes.filter(function(x) { return normalizar(x.nombre) === normalizar(r.sede); })[0];
     if (!sede || !sede.tema) return;
@@ -1408,23 +1408,22 @@ function recordarRemisiones() {
 }
 
 /**
- * Avisos de las 7:00 a. m. y la 1:00 p. m. en el tema de cada tanque, solo si en ese turno aún no llegó la foto
- * (mañana: desde la medianoche; tarde: desde el mediodía). Si el tanque está cerca del nivel de recarga,
+ * Aviso de las 9:00 a. m. en el tema de cada tanque, solo si desde la medianoche aún no llegó la foto
+ * del día. Si el tanque está cerca del nivel de recarga,
  * pide además la foto antes de que Messer llene (las remisiones ya no traen los niveles).
  */
 function avisarFotos() {
   const grupo = PropertiesService.getScriptProperties().getProperty('GRUPO_ID');
   if (!grupo) return;
   const tz = Session.getScriptTimeZone(), ahora = new Date();
-  const manana = Number(Utilities.formatDate(ahora, tz, 'H')) < 12;
-  const inicio = new Date(Utilities.formatDate(ahora, tz, 'yyyy-MM-dd') + 'T' + (manana ? '00' : '12') + ':00:00-05:00').getTime();
+  const inicio = new Date(Utilities.formatDate(ahora, tz, 'yyyy-MM-dd') + 'T00:00:00-05:00').getTime();
   const lecturas = leerLecturas();
   leerSedes().forEach(function(sede) {
     if (!sede.tema) return;
     const hay = lecturas.some(function(l) { return normalizar(l.sede) === normalizar(sede.nombre) && l.t >= inicio && l.estado !== 'Descartada'; });
     if (hay) return;
     const r = resumenSede(sede, lecturas);
-    const L = ['📷 <b>' + (manana ? 'Buenos días' : 'Buenas tardes') + '. Falta la foto del tanque ' + sede.nombre + ' de esta ' + (manana ? 'mañana' : 'tarde') + '.</b>',
+    const L = ['📷 <b>Buenos días. Falta la foto de hoy del tanque ' + sede.nombre + '.</b>',
       'Sube una foto del manómetro de nivel en este tema.'];
     if (r.nivel !== null && ['Recarga pronto', 'Recarga urgente', 'Necesita recarga'].indexOf(r.estado) >= 0) {
       L.push('⚠️ Va en ~' + num(r.nivel) + ' pulg y recarga a ' + sede.aviso + ': Messer puede llegar pronto. ' +
@@ -1434,7 +1433,7 @@ function avisarFotos() {
   });
 }
 
-/** Crea los disparadores de avisarFotos (7:00 a. m. y 1:00 p. m.). Se instala sola en la próxima revisión; se puede repetir. */
+/** Crea el disparador de avisarFotos (9:00 a. m.); borra los anteriores (7:00 y 13:00). Se instala sola en la próxima revisión; se puede repetir. */
 function instalarAvisos() {
   ScriptApp.getProjectTriggers().forEach(function(t) {
     if (t.getHandlerFunction() === 'avisarFotos') ScriptApp.deleteTrigger(t);
